@@ -1,6 +1,11 @@
 {% extends "base.html" %}
 {% block content %}
 <h2>All Students <span class="count">({{ students|length }})</span></h2>
+<form method="get" class="search">
+  <input name="q" value="{{ q }}" placeholder="Search by name, roll no or department">
+  <button class="btn" type="submit">Search</button>
+  {% if q %}<a class="btn secondary" href="{{ url_for('students.index') }}">Clear</a>{% endif %}
+</form>
 {% if students %}
 <table>
   <thead>
@@ -27,6 +32,6 @@
   </tbody>
 </table>
 {% else %}
-<p class="empty">No students yet. Click <strong>+ Add Student</strong> to create one.</p>
+<p class="empty">{% if q %}No students match "{{ q }}".{% else %}No students yet. Click <strong>+ Add Student</strong> to create one.{% endif %}</p>
 {% endif %}
 {% endblock %}

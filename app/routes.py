@@ -32,8 +32,15 @@ def health():
 # ---------- VIEW all students ----------
 @bp.route("/")
 def index():
-    students = Student.query.order_by(Student.id).all()
-    return render_template("index.html", students=students)
+    q = request.args.get("q", "").strip()
+    query = Student.query
+    if q:  # search by name, roll number or department
+        like = f"%{q}%"
+        query = query.filter(db.or_(Student.name.ilike(like),
+                                    Student.roll_no.ilike(like),
+                                    Student.department.ilike(like)))
+    students = query.order_by(Student.id).all()
+    return render_template("index.html", students=students, q=q)
 
 
 # ---------- ADD a student ----------

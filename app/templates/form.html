@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ action }} Student{% endblock %}
+{% block content %}
+<h2>{{ action }} Student</h2>
+<form method="post" class="card">
+  <label>Full Name <input name="name" value="{{ student.name or '' }}" required></label>
+  <label>Roll No <input name="roll_no" value="{{ student.roll_no or '' }}" required></label>
+  <label>Email <input type="email" name="email" value="{{ student.email or '' }}" required></label>
+  <label>Department <input name="department" value="{{ student.department or '' }}" required></label>
+  <label>Semester
+    <input type="number" name="semester" min="1" max="8" value="{{ student.semester or '' }}" required>
+  </label>
+  <div class="buttons">
+    <button class="btn" type="submit">{{ action }}</button>
+    <a class="btn secondary" href="{{ url_for('students.index') }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

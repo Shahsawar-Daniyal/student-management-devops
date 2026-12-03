@@ -10,7 +10,7 @@
   vars:
     project_dir: "{{ playbook_dir | dirname }}"
     venv_dir: "{{ project_dir }}/.venv"
-    app_version: "1.0.0"
+    app_version: "1.1.0"
     app_port: 5000
     postgres_db: studentdb
     postgres_user: sms_user

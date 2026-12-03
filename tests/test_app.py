@@ -109,3 +109,14 @@ def test_duplicate_roll_no_rejected(client, app):
 def test_missing_student_returns_404(client):
     assert client.get("/students/999/edit").status_code == 404
     assert client.post("/students/999/delete").status_code == 404
+
+
+# Test 9: SEARCH students (feature added in version 1.1.0)
+def test_search_students(client):
+    add(client)
+    add(client, name="Sara Ahmed", roll_no="02-131232-002", email="sara@example.com",
+        department="Computer Science")
+    res = client.get("/?q=sara")
+    assert b"Sara Ahmed" in res.data and b"Ali Khan" not in res.data
+    res = client.get("/?q=nobody")
+    assert b"No students match" in res.data

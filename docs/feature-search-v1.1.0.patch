@@ -1,0 +1,121 @@
+diff --git a/ansible/playbook.yml b/ansible/playbook.yml
+index b4f0248..1cb1580 100644
+--- a/ansible/playbook.yml
++++ b/ansible/playbook.yml
+@@ -10,7 +10,7 @@
+   vars:
+     project_dir: "{{ playbook_dir | dirname }}"
+     venv_dir: "{{ project_dir }}/.venv"
+-    app_version: "1.0.0"
++    app_version: "1.1.0"
+     app_port: 5000
+     postgres_db: studentdb
+     postgres_user: sms_user
+diff --git a/app/routes.py b/app/routes.py
+index 15c256b..0dd12a8 100644
+--- a/app/routes.py
++++ b/app/routes.py
+@@ -32,8 +32,15 @@ def health():
+ # ---------- VIEW all students ----------
+ @bp.route("/")
+ def index():
+-    students = Student.query.order_by(Student.id).all()
+-    return render_template("index.html", students=students)
++    q = request.args.get("q", "").strip()
++    query = Student.query
++    if q:  # search by name, roll number or department
++        like = f"%{q}%"
++        query = query.filter(db.or_(Student.name.ilike(like),
++                                    Student.roll_no.ilike(like),
++                                    Student.department.ilike(like)))
++    students = query.order_by(Student.id).all()
++    return render_template("index.html", students=students, q=q)
+ 
+ 
+ # ---------- ADD a student ----------
+diff --git a/app/static/style.css b/app/static/style.css
+index bd2d57d..40f1a0a 100644
+--- a/app/static/style.css
++++ b/app/static/style.css
+@@ -28,3 +28,5 @@ input { padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-s
+ .flash.success { background: #dcfce7; color: #166534; }
+ .flash.error { background: #fee2e2; color: #991b1b; }
+ .empty { background: #fff; padding: 24px; border-radius: 8px; }
++.search { display: flex; gap: 8px; margin-bottom: 16px; }
++.search input { flex: 1; }
+diff --git a/app/templates/index.html b/app/templates/index.html
+index 8c80056..7787cc2 100644
+--- a/app/templates/index.html
++++ b/app/templates/index.html
+@@ -1,6 +1,11 @@
+ {% extends "base.html" %}
+ {% block content %}
+ <h2>All Students <span class="count">({{ students|length }})</span></h2>
++<form method="get" class="search">
++  <input name="q" value="{{ q }}" placeholder="Search by name, roll no or department">
++  <button class="btn" type="submit">Search</button>
++  {% if q %}<a class="btn secondary" href="{{ url_for('students.index') }}">Clear</a>{% endif %}
++</form>
+ {% if students %}
+ <table>
+   <thead>
+@@ -27,6 +32,6 @@
+   </tbody>
+ </table>
+ {% else %}
+-<p class="empty">No students yet. Click <strong>+ Add Student</strong> to create one.</p>
++<p class="empty">{% if q %}No students match "{{ q }}".{% else %}No students yet. Click <strong>+ Add Student</strong> to create one.{% endif %}</p>
+ {% endif %}
+ {% endblock %}
+diff --git a/docker-compose.yml b/docker-compose.yml
+index 502969f..5cd7349 100644
+--- a/docker-compose.yml
++++ b/docker-compose.yml
+@@ -20,7 +20,7 @@ services:
+ 
+   web:
+     build: .
+-    image: student-management-system:${APP_VERSION:-1.0.0}
++    image: student-management-system:${APP_VERSION:-1.1.0}
+     container_name: sms-web
+     restart: unless-stopped
+     depends_on:
+@@ -28,7 +28,7 @@ services:
+         condition: service_healthy            # wait until PostgreSQL is ready
+     environment:
+       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-sms_user}:${POSTGRES_PASSWORD:-sms_password}@db:5432/${POSTGRES_DB:-studentdb}
+-      APP_VERSION: ${APP_VERSION:-1.0.0}
++      APP_VERSION: ${APP_VERSION:-1.1.0}
+       SECRET_KEY: ${SECRET_KEY:-change-me-in-production}
+     ports:
+       - "${APP_PORT:-5000}:5000"              # host:container port mapping
+diff --git a/terraform/terraform.tfvars b/terraform/terraform.tfvars
+index 7271afd..c72a1a2 100644
+--- a/terraform/terraform.tfvars
++++ b/terraform/terraform.tfvars
+@@ -1,5 +1,5 @@
+ # Input variable values (a real project would keep the password out of Git)
+ environment       = "staging"
+-app_image_tag     = "1.0.0"
++app_image_tag     = "1.1.0"
+ app_external_port = 8080
+ db_password       = "tf_sms_password"
+diff --git a/tests/test_app.py b/tests/test_app.py
+index a7913d0..b62cb9e 100644
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -109,3 +109,14 @@ def test_duplicate_roll_no_rejected(client, app):
+ def test_missing_student_returns_404(client):
+     assert client.get("/students/999/edit").status_code == 404
+     assert client.post("/students/999/delete").status_code == 404
++
++
++# Test 9: SEARCH students (feature added in version 1.1.0)
++def test_search_students(client):
++    add(client)
++    add(client, name="Sara Ahmed", roll_no="02-131232-002", email="sara@example.com",
++        department="Computer Science")
++    res = client.get("/?q=sara")
++    assert b"Sara Ahmed" in res.data and b"Ali Khan" not in res.data
++    res = client.get("/?q=nobody")
++    assert b"No students match" in res.data

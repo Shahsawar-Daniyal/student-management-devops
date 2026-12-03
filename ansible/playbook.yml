@@ -1,0 +1,66 @@
+---
+# Configures the application environment for the Student Management System.
+# Run from the ansible/ folder:  ansible-playbook playbook.yml
+# Running it a second time should report changed=0 (idempotency).
+
+- name: Configure Student Management System environment
+  hosts: app_servers
+  gather_facts: true
+
+  vars:
+    project_dir: "{{ playbook_dir | dirname }}"
+    venv_dir: "{{ project_dir }}/.venv"
+    app_version: "1.0.0"
+    app_port: 5000
+    postgres_db: studentdb
+    postgres_user: sms_user
+    postgres_password: sms_password
+
+  tasks:
+    - name: Show target host information
+      ansible.builtin.debug:
+        msg: "Configuring {{ inventory_hostname }} ({{ ansible_distribution }} {{ ansible_distribution_version }}) for the {{ app_env }} environment"
+
+    - name: Check that Docker is installed
+      ansible.builtin.command: docker --version
+      register: docker_check
+      changed_when: false        # a read-only check never changes the system
+
+    - name: Show Docker version
+      ansible.builtin.debug:
+        var: docker_check.stdout
+
+    # Configuration task 1: create the folders the application needs
+    - name: Create application directories
+      ansible.builtin.file:
+        path: "{{ project_dir }}/{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - logs
+        - backups
+
+    # Configuration task 2: install the Python dependencies
+    - name: Install Python dependencies into a virtual environment
+      ansible.builtin.pip:
+        requirements: "{{ project_dir }}/requirements.txt"
+        virtualenv: "{{ venv_dir }}"
+        virtualenv_command: "python3 -m venv"
+
+    # Configuration task 3: configure the application environment
+    - name: Generate the .env file used by Docker Compose
+      ansible.builtin.template:
+        src: templates/env.j2
+        dest: "{{ project_dir }}/.env"
+        mode: "0600"           # keep the secrets readable only by the owner
+
+    - name: Verify the application can be imported from the virtual environment
+      ansible.builtin.command: "{{ venv_dir }}/bin/python -c 'import app; print(\"OK\")'"
+      args:
+        chdir: "{{ project_dir }}"
+      register: import_check
+      changed_when: false
+
+    - name: Show verification result
+      ansible.builtin.debug:
+        msg: "Application import check: {{ import_check.stdout }}"
